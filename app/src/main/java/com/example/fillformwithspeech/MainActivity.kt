@@ -20,6 +20,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var speechIntent: Intent
 
     private val RECORD_PERMISSION_CODE = 101
+    private lateinit var nerModel: TinyNERModel
+    private lateinit var tokenizer: BertTokenizer
+    // Running transcript
+    private var fullSpeechText = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,41 +31,54 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Request permission at start
         checkAudioPermission()
+
+        nerModel = TinyNERModel(this)
+        tokenizer = BertTokenizer(this)
 
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
 
-        speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-        speechIntent.putExtra(
-            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-        )
-        speechIntent.putExtra(
-            RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
-            20000
-        )
-        speechIntent.putExtra(
-            RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
-            20000
-        )
+        speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
 
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+
+            // Increase silence timeout
+            putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+                20000
+            )
+
+            putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                20000
+            )
+        }
 
         speechRecognizer.setRecognitionListener(listener)
 
         binding.startBtn.setOnClickListener {
+
+            fullSpeechText = ""
+
             binding.liveSpeechText.text = ""
+
             startListening()
         }
 
         binding.stopBtn.setOnClickListener {
+
             stopListening()
         }
     }
 
-
     // Permission check
     private fun checkAudioPermission() {
+
         if (ContextCompat.checkSelfPermission(
                 this,
                 Manifest.permission.RECORD_AUDIO
@@ -82,14 +99,19 @@ class MainActivity : AppCompatActivity() {
         permissions: Array<String>,
         grantResults: IntArray
     ) {
+
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
 
         if (requestCode == RECORD_PERMISSION_CODE) {
+
             if (grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED
             ) {
+
                 binding.liveSpeechText.text = "Permission Granted"
+
             } else {
+
                 binding.liveSpeechText.text = "Microphone Permission Required"
             }
         }
@@ -98,35 +120,42 @@ class MainActivity : AppCompatActivity() {
     private val listener = object : RecognitionListener {
 
         override fun onPartialResults(bundle: Bundle?) {
-            val matches = bundle?.getStringArrayList(
-                SpeechRecognizer.RESULTS_RECOGNITION
-            )
 
-            matches?.let {
-                val spokenText = it[0]
+            val matches =
+                bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
 
-                // Show live speech
-                binding.liveSpeechText.text = spokenText
+            if (!matches.isNullOrEmpty()) {
 
-                processSpeech(spokenText)
+                val spokenText = matches[0]
+
+                fullSpeechText = spokenText
+
+                binding.liveSpeechText.text = fullSpeechText
+
+                processSpeech(fullSpeechText)
             }
         }
 
         override fun onResults(bundle: Bundle?) {
 
-            val matches = bundle?.getStringArrayList(
-                SpeechRecognizer.RESULTS_RECOGNITION
-            )
+            val matches =
+                bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
 
-            matches?.let {
+            if (!matches.isNullOrEmpty()) {
 
-                val spokenText = it[0]
+                val spokenText = matches[0]
 
-                binding.liveSpeechText.text = spokenText
+                fullSpeechText = spokenText
 
-                processSpeech(spokenText)
+                binding.liveSpeechText.text = fullSpeechText
+
+                processSpeech(fullSpeechText)
             }
+        }
 
+        override fun onError(error: Int) {
+
+            Log.e("SpeechRecognizer", "Error code: $error")
         }
 
         override fun onReadyForSpeech(params: Bundle?) {}
@@ -134,7 +163,6 @@ class MainActivity : AppCompatActivity() {
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
-        override fun onError(error: Int) {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
@@ -146,34 +174,39 @@ class MainActivity : AppCompatActivity() {
             ) == PackageManager.PERMISSION_GRANTED
         ) {
 
-            speechRecognizer.cancel() // important
+            speechRecognizer.cancel()
+
             speechRecognizer.startListening(speechIntent)
         }
     }
 
     fun stopListening() {
+
         speechRecognizer.stopListening()
     }
 
+    // NLP processing
     fun processSpeech(text: String) {
 
-        val formData = SpeechNLPParser.parse(text)
+        val entity = SpeechEntityParser.parse(text)
 
-        formData.name?.let {
+        entity.name?.let {
             binding.nameEditText.setText(it)
         }
 
-        formData.age?.let {
+        entity.age?.let {
             binding.ageEditText.setText(it)
         }
 
-        formData.email?.let {
+        entity.email?.let {
             binding.emailEditText.setText(it)
         }
     }
 
     override fun onDestroy() {
+
         super.onDestroy()
+
         speechRecognizer.destroy()
     }
 }

@@ -1,6 +1,6 @@
 package com.example.fillformwithspeech
 
-data class FormData(
+data class FormEntity(
     var name: String? = null,
     var age: String? = null,
     var email: String? = null
