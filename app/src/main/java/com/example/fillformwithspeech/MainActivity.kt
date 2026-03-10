@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -36,12 +37,20 @@ class MainActivity : AppCompatActivity() {
             RecognizerIntent.EXTRA_LANGUAGE_MODEL,
             RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
         )
-        speechIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        speechIntent.putExtra(
+            RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+            20000
+        )
+        speechIntent.putExtra(
+            RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+            20000
+        )
+
 
         speechRecognizer.setRecognitionListener(listener)
 
         binding.startBtn.setOnClickListener {
-            binding.liveSpeechText.setText("")
+            binding.liveSpeechText.text = ""
             startListening()
         }
 
@@ -49,6 +58,7 @@ class MainActivity : AppCompatActivity() {
             stopListening()
         }
     }
+
 
     // Permission check
     private fun checkAudioPermission() {
@@ -103,17 +113,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onResults(bundle: Bundle?) {
+
             val matches = bundle?.getStringArrayList(
                 SpeechRecognizer.RESULTS_RECOGNITION
             )
 
             matches?.let {
+
                 val spokenText = it[0]
 
                 binding.liveSpeechText.text = spokenText
 
                 processSpeech(spokenText)
             }
+
         }
 
         override fun onReadyForSpeech(params: Bundle?) {}
@@ -126,11 +139,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun startListening() {
+
         if (ContextCompat.checkSelfPermission(
                 this,
                 Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
         ) {
+
+            speechRecognizer.cancel() // important
             speechRecognizer.startListening(speechIntent)
         }
     }
@@ -141,19 +157,23 @@ class MainActivity : AppCompatActivity() {
 
     fun processSpeech(text: String) {
 
-        if (text.contains("name")) {
-            val name = text.substringAfter("name").substringBefore("age", "")
-            binding.nameEditText.setText(name.trim())
+        val formData = SpeechNLPParser.parse(text)
+
+        formData.name?.let {
+            binding.nameEditText.setText(it)
         }
 
-        if (text.contains("age")) {
-            val age = text.substringAfter("age").substringBefore("email", "")
-            binding.ageEditText.setText(age.trim())
+        formData.age?.let {
+            binding.ageEditText.setText(it)
         }
 
-        if (text.contains("email")) {
-            val email = text.substringAfter("email").trim()
-            binding.emailEditText.setText(email)
+        formData.email?.let {
+            binding.emailEditText.setText(it)
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        speechRecognizer.destroy()
     }
 }
